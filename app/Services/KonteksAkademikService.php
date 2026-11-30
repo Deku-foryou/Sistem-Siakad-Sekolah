@@ -18,8 +18,20 @@ use RuntimeException;
  */
 class KonteksAkademikService
 {
+    /** Container key untuk memo request-scoped (tidak menyimpan lintas request/user). */
+    private const MEMO_KEY = 'konteks_akademik_memo';
+
     public static function ambil(): KonteksAkademik
     {
+        // OPTIMIZED: request-scoped memoization (satu kali per request).
+        // Bukan cache persisten lintas request; dihapus saat aktifkanSemester.
+        if (app()->bound(self::MEMO_KEY)) {
+            /** @var KonteksAkademik $memo */
+            $memo = app(self::MEMO_KEY);
+
+            return $memo;
+        }
+
         $tahunAjaran = Tahunajaran::aktif();
 
         $semester = Semester::query()
@@ -27,7 +39,10 @@ class KonteksAkademikService
             ->where('aktif', true)
             ->first();
 
-        return KonteksAkademik::susun($tahunAjaran, $semester);
+        $konteks = KonteksAkademik::susun($tahunAjaran, $semester);
+        app()->instance(self::MEMO_KEY, $konteks);
+
+        return $konteks;
     }
 
     /**
@@ -44,6 +59,9 @@ class KonteksAkademikService
      */
     public static function aktifkanSemester(int $semesterId): KonteksAkademik
     {
+        // Konteks berubah: buang memo request agar tidak membaca konteks lama.
+        app()->forgetInstance(self::MEMO_KEY);
+
         return DB::transaction(function () use ($semesterId) {
             // Kunci baris yang relevan untuk mencegah request bersamaan
             // menghasilkan dua semester/tahun ajaran aktif.

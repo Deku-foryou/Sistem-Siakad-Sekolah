@@ -20,12 +20,10 @@ class BerandaSiswaService
         abort_unless($user->level === 'siswa', 403);
 
         $konteks = KonteksAkademikService::ambil();
-        $siswa = $user->siswa()
-            ->select([
-                'idsiswa', 'user_iduser', 'nisn', 'nis', 'nama',
-                'tahun_masuk', 'status',
-            ])
-            ->first();
+        // OPTIMIZED: reuse `$user->siswa` (cache relasi, sudah di-resolve oleh
+        // pemanggil/pastikanSiswa); tidak memicu query kedua. BerandaResource
+        // hanya menampilkan subset kolom, kontrak output tidak berubah.
+        $siswa = $user->siswa;
 
         $kelasList = collect();
         $jadwalHariIni = collect();

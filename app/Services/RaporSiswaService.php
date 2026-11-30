@@ -43,7 +43,9 @@ class RaporSiswaService
     {
         abort_unless($user->level === 'siswa', 403);
 
-        $siswa = $user->siswa()->first();
+        // OPTIMIZED: `$user->siswa` (hasOne) memakai cache relasi Laravel;
+        // tidak memicu query berulang dalam request. Aturan validasi tetap sama.
+        $siswa = $user->siswa;
 
         if (! $siswa) {
             throw new DomainException('Akun ini belum terhubung ke data siswa. Hubungi administrator.');
@@ -195,35 +197,61 @@ class RaporSiswaService
     public static function nilaiFinal(User $user, ?int $semesterId = null, ?int $kelasId = null): Collection
     {
         $siswa = self::pastikanSiswa($user);
-        $daftar = self::daftarRapor($user);
+        $daftar = self::daftarRapor($user); // `$user->siswa` cached; tidak query ulang siswa.
 
-        return $daftar
+        $pasangan = $daftar
             ->filter(fn (array $item) => ($semesterId === null || (int) $item['semester']->idsemester === $semesterId)
                 && ($kelasId === null || (int) $item['kelas']->idkelas === $kelasId))
-            ->values()
-            ->map(fn (array $item) => [
+            ->values();
+
+        // OPTIMIZED (C6): satu query `nilai_akhir` + `with('mapel')` untuk SEMUA
+        // pasangan semester/kelas (sebelumnya satu query per rapor + eager per query).
+        // Kelompokkan in-memory; urutan `mapel_idmapel`, output identik.
+        $nilaiPerPasangan = collect();
+
+        if ($pasangan->isNotEmpty()) {
+            $query = NilaiAkhir::query()
+                ->with('mapel')
+                ->where('siswa_idsiswa', $siswa->idsiswa)
+                ->where(function ($q) use ($pasangan) {
+                    foreach ($pasangan as $item) {
+                        $q->orWhere(fn ($x) => $x
+                            ->where('semester_idsemester', $item['semester']->idsemester)
+                            ->where('kelas_idkelas', $item['kelas']->idkelas));
+                    }
+                })
+                ->get();
+
+            $nilaiPerPasangan = $query->groupBy(
+                fn (NilaiAkhir $n) => $n->semester_idsemester.':'.$n->kelas_idkelas
+            );
+        }
+
+        return $pasangan->map(function (array $item) use ($nilaiPerPasangan) {
+            $key = $item['semester']->idsemester.':'.$item['kelas']->idkelas;
+
+            $nilai = ($nilaiPerPasangan->get($key) ?? collect())
+                ->sortBy('mapel_idmapel')
+                ->values()
+                ->map(fn (NilaiAkhir $n) => [
+                    'mapel_id' => $n->mapel_idmapel,
+                    'mapel_kode' => $n->mapel?->kode,
+                    'mapel_nama' => $n->mapel?->nama,
+                    'nilai_akhir' => (float) $n->nilai_akhir,
+                    'nilai_kktp' => $n->nilai_kktp !== null ? (float) $n->nilai_kktp : null,
+                    'keterangan' => RaporWaliKelasService::keterangan(
+                        (float) $n->nilai_akhir,
+                        $n->nilai_kktp !== null ? (float) $n->nilai_kktp : null
+                    ),
+                ]);
+
+            return [
                 'semester' => $item['semester'],
                 'kelas' => $item['kelas'],
                 'finalisasi' => $item['finalisasi'],
-                'nilai' => NilaiAkhir::query()
-                    ->with('mapel')
-                    ->where('semester_idsemester', $item['semester']->idsemester)
-                    ->where('kelas_idkelas', $item['kelas']->idkelas)
-                    ->where('siswa_idsiswa', $siswa->idsiswa)
-                    ->orderBy('mapel_idmapel')
-                    ->get()
-                    ->map(fn (NilaiAkhir $n) => [
-                        'mapel_id' => $n->mapel_idmapel,
-                        'mapel_kode' => $n->mapel?->kode,
-                        'mapel_nama' => $n->mapel?->nama,
-                        'nilai_akhir' => (float) $n->nilai_akhir,
-                        'nilai_kktp' => $n->nilai_kktp !== null ? (float) $n->nilai_kktp : null,
-                        'keterangan' => RaporWaliKelasService::keterangan(
-                            (float) $n->nilai_akhir,
-                            $n->nilai_kktp !== null ? (float) $n->nilai_kktp : null
-                        ),
-                    ]),
-            ]);
+                'nilai' => $nilai,
+            ];
+        });
     }
 
     /**

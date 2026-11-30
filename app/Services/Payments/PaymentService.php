@@ -141,20 +141,107 @@ class PaymentService
         return max(0, (int) $tagihan->total_tagihan - self::terpakaiTagihan($tagihan));
     }
 
-    /** Terpakai = SUM(jenis='tagihan') - SUM(jenis reversal yang mengacu tagihan ini). */
+    /** Jenis alokasi yang ikut menghitung terpakai: masuk + reversal pengurang. */
+    private const JENIS_TERPAKAI = ['tagihan', 'reversal-refund', 'reversal-koreksi'];
+
+    /**
+     * Terpakai = SUM(jenis='tagihan') - SUM(jenis reversal yang mengacu tagihan ini).
+     *
+     * OPTIMIZED: satu query `GROUP BY jenis` (sebelumnya dua query `SUM`).
+     * Semantik identik: max(0, masuk - reversal-refund - reversal-koreksi).
+     */
     public static function terpakaiTagihan(Tagihan $tagihan): int
     {
-        $masuk = (int) PembayaranAlokasi::query()
+        $rows = PembayaranAlokasi::query()
             ->where('tagihan_idtagihan', $tagihan->idtagihan)
-            ->where('jenis', 'tagihan')
-            ->sum('nominal');
+            ->whereIn('jenis', self::JENIS_TERPAKAI)
+            ->selectRaw('jenis, SUM(nominal) as total')
+            ->groupBy('jenis')
+            ->get();
 
-        $reversal = (int) PembayaranAlokasi::query()
-            ->where('tagihan_idtagihan', $tagihan->idtagihan)
-            ->whereIn('jenis', ['reversal-refund', 'reversal-koreksi'])
-            ->sum('nominal');
+        $masuk = 0;
+        $reversal = 0;
+
+        foreach ($rows as $row) {
+            if ($row->jenis === 'tagihan') {
+                $masuk += (int) $row->total;
+            } else {
+                $reversal += (int) $row->total;
+            }
+        }
 
         return max(0, $masuk - $reversal);
+    }
+
+    /**
+     * OPTIMIZED (read-only, tanpa side effect): terpakai untuk BANYAK tagihan
+     * dalam SATU query agregat `GROUP BY tagihan_idtagihan, jenis`, menghindari
+     * N+1. Hasil identik dengan memanggil terpakaiTagihan() per tagihan.
+     *
+     * @param  array<int, int>  $tagihanIds
+     * @return array<int, int> map idtagihan => terpakai (0 bila tidak ada alokasi)
+     */
+    public static function terpakaiTagihanBatch(array $tagihanIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $tagihanIds)));
+        $hasil = array_fill_keys($ids, 0);
+
+        if ($ids === []) {
+            return $hasil;
+        }
+
+        $rows = PembayaranAlokasi::query()
+            ->whereIn('tagihan_idtagihan', $ids)
+            ->whereIn('jenis', self::JENIS_TERPAKAI)
+            ->selectRaw('tagihan_idtagihan, jenis, SUM(nominal) as total')
+            ->groupBy('tagihan_idtagihan', 'jenis')
+            ->get();
+
+        // Kumpulkan per tagihan: masuk vs reversal, lalu max(0, masuk-reversal).
+        $masuk = [];
+        $reversal = [];
+
+        foreach ($rows as $row) {
+            $id = (int) $row->tagihan_idtagihan;
+
+            if ($row->jenis === 'tagihan') {
+                $masuk[$id] = ($masuk[$id] ?? 0) + (int) $row->total;
+            } else {
+                $reversal[$id] = ($reversal[$id] ?? 0) + (int) $row->total;
+            }
+        }
+
+        foreach ($ids as $id) {
+            $hasil[$id] = max(0, ($masuk[$id] ?? 0) - ($reversal[$id] ?? 0));
+        }
+
+        return $hasil;
+    }
+
+    /** Atribut sementara (tidak ikut output Resource) hasil agregasi batch. */
+    public const TERPAKAI_ATTRIBUTE = '_terpakai_computed';
+
+    /**
+     * OPTIMIZED: pasang hasil agregasi batch ke setiap Tagihan sebagai atribut
+     * sementara agar `TagihanResource` tidak memanggil query per item.
+     * Hanya membaca `pembayaran_alokasi`, tidak mengubah model/DB.
+     *
+     * @param  iterable<int, Tagihan>  $tagihan
+     */
+    public static function attachTerpakai(iterable $tagihan): void
+    {
+        $items = is_array($tagihan) ? $tagihan : iterator_to_array($tagihan);
+        $ids = [];
+
+        foreach ($items as $t) {
+            $ids[] = (int) $t->idtagihan;
+        }
+
+        $map = self::terpakaiTagihanBatch($ids);
+
+        foreach ($items as $t) {
+            $t->setAttribute(self::TERPAKAI_ATTRIBUTE, $map[(int) $t->idtagihan] ?? 0);
+        }
     }
 
     /**
@@ -198,25 +285,25 @@ class PaymentService
      */
     public static function saldoSiswa(int $siswaId): array
     {
-        $masuk = (int) PembayaranAlokasi::query()
-            ->where('siswa_idsiswa', $siswaId)
-            ->where('jenis', 'saldo')
-            ->whereNull('tagihan_idtagihan')
-            ->sum('nominal');
+        // OPTIMIZED: satu query agregat `SUM(CASE...)` + LEFT JOIN pembayaran
+        // (sebelumnya tiga query `SUM`). Semantik identik:
+        //  - masuk    : jenis='saldo' & tagihan NULL (tanpa filter provider)
+        //  - dipakai  : jenis='tagihan' & pembayaran.provider='saldo' (= whereHas pembayaran provider=saldo)
+        //  - reversal : jenis reversal-* & tagihan NULL (tanpa filter provider)
+        // `whereHas` EXISTS disejajarkan dengan LEFT JOIN ke `pembayaran` (PK unik; tidak menggandakan baris).
+        $row = DB::table('pembayaran_alokasi as pa')
+            ->leftJoin('pembayaran as p', 'p.idpembayaran', '=', 'pa.pembayaran_idpembayaran')
+            ->where('pa.siswa_idsiswa', $siswaId)
+            ->selectRaw(
+                "COALESCE(SUM(CASE WHEN pa.jenis = 'saldo' AND pa.tagihan_idtagihan IS NULL THEN pa.nominal ELSE 0 END), 0) as masuk, ".
+                "COALESCE(SUM(CASE WHEN pa.jenis = 'tagihan' AND p.provider = 'saldo' THEN pa.nominal ELSE 0 END), 0) as dipakai, ".
+                "COALESCE(SUM(CASE WHEN pa.jenis IN ('reversal-refund', 'reversal-koreksi') AND pa.tagihan_idtagihan IS NULL THEN pa.nominal ELSE 0 END), 0) as reversal"
+            )
+            ->first();
 
-        $dipakai = (int) PembayaranAlokasi::query()
-            ->where('siswa_idsiswa', $siswaId)
-            ->where('jenis', 'tagihan')
-            ->whereHas('pembayaran', function ($q) {
-                $q->where('provider', 'saldo');
-            })
-            ->sum('nominal');
-
-        $reversal = (int) PembayaranAlokasi::query()
-            ->where('siswa_idsiswa', $siswaId)
-            ->whereIn('jenis', ['reversal-refund', 'reversal-koreksi'])
-            ->whereNull('tagihan_idtagihan')
-            ->sum('nominal');
+        $masuk = (int) ($row->masuk ?? 0);
+        $dipakai = (int) ($row->dipakai ?? 0);
+        $reversal = (int) ($row->reversal ?? 0);
 
         return ['masuk' => $masuk, 'dipakai' => $dipakai, 'reversal' => $reversal, 'saldo' => $masuk - $dipakai - $reversal];
     }

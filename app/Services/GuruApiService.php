@@ -32,9 +32,11 @@ class GuruApiService
             throw new DomainException('Endpoint ini khusus untuk guru.');
         }
 
-        $guru = $user->guru()->where('status', 'aktif')->first();
+        // OPTIMIZED: `$user->guru` (hasOne, cache relasi) + cek status in-memory;
+        // tidak memicu query `guru` berulang. Aturan validasi tetap sama.
+        $guru = $user->guru;
 
-        if (! $guru) {
+        if (! $guru || $guru->status !== 'aktif') {
             throw new DomainException('Akun guru ini belum terhubung ke data guru atau nonaktif. Hubungi administrator.');
         }
 
