@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Models\Appmenu;
 use App\Models\Appmenucat;
 use App\Models\Docs;
 use App\Models\Docscat;
