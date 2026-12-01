@@ -88,10 +88,10 @@ class RoleComponent extends Component
 
     public function deleteRolemenu()
     {
-        $rolemenu = Role::where('idrole', $this->idrole)->first();
+        abort_unless(auth()->user()?->level === 'superadmin', 403);
 
         try {
-            $rolemenu->delete();
+            Role::query()->findOrFail($this->idrole)->delete();
             $this->alert('success', 'Data rolemenu Berhasil Di hapus');
         } catch (\Throwable $th) {
             // throw $th;

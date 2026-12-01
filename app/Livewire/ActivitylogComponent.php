@@ -60,6 +60,7 @@ class ActivitylogComponent extends Component
 
     public function deleteLog($bulan)
     {
+        abort_unless(auth()->user()?->level === 'superadmin', 403);
 
         $log = DB::table('activity_log')->whereMonth('created_at', $bulan)->get();
         if ($log) {
