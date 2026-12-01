@@ -58,6 +58,10 @@ class PaymentService
             /** @var Tagihan $tagihan */
             $tagihan = Tagihan::query()->lockForUpdate()->findOrFail($tagihan->idtagihan);
 
+            if (! in_array($payerJenis, [self::PAYER_SISWA, self::PAYER_WALI, self::PAYER_KETIGA], true)) {
+                throw new DomainException('Jenis pembayar tidak valid.');
+            }
+
             $sisa = self::sisaTagihan($tagihan);
             if ($sisa <= 0 || ! in_array($tagihan->status, ['belum_dibayar', 'dibayar_sebagian'], true)) {
                 throw new DomainException('Tagihan ini tidak dapat dibayar (sudah lunas, dibebaskan, atau dibatalkan).');
