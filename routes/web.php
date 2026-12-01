@@ -26,6 +26,7 @@ use App\Livewire\FinalisasiRaporComponent;
 use App\Livewire\GuruComponent;
 use App\Livewire\HomedocsComponent;
 use App\Livewire\InputNilaiComponent;
+use App\Livewire\JadwalComponent;
 use App\Livewire\KelasComponent;
 use App\Livewire\KelassiswaComponent;
 use App\Livewire\KktpMapelComponent;
@@ -76,7 +77,7 @@ if (Schema::hasTable('appmenunew')) {
 
 // URL yang sudah didaftarkan eksplisit di bawah tidak boleh didaftarkan ulang
 // oleh loop dinamis, agar proteksi check.level tidak terlewati.
-$explicitUrls = ['appmenunew', 'appmenucat', 'rolecat', 'role', 'users', 'usermenu', 'tahunajaran', 'semester', 'guru', 'siswa', 'mapel', 'kelas', 'kelassiswa', 'pengampu', 'jurusan', 'jadwalkelas', 'jamhari', 'jampelajaran', 'berandasiswa', 'jadwalsiswa', 'absensi-siswa', 'profil-siswa', 'pengumuman-siswa', 'penugasanmengajar', 'komponennilai', 'kktpmapel', 'inputnilai', 'finalisasirapor', 'koreksinilai', 'raporwalikelas', 'raporsiswa', 'notifikasi', 'wali-akun', 'wali-beranda', 'wali-antrian-verifikasi', 'wali-relasi', 'wali-akademik', 'berandaguru', 'jadwalguru', 'dashboardkeuangan', 'datatagihan', 'tarif', 'beasiswa', 'transaksipembayaran', 'bayartagihan', 'bayar-publik', 'pembayaranmanual', 'rekonsiliasikeuangan', 'refundkoreksi', 'pembebasandenda'];
+$explicitUrls = ['appmenunew', 'appmenucat', 'rolecat', 'role', 'users', 'usermenu', 'tahunajaran', 'semester', 'guru', 'siswa', 'mapel', 'kelas', 'kelassiswa', 'pengampu', 'jurusan', 'jadwalkelas', 'jamhari', 'jampelajaran', 'jadwal', 'berandasiswa', 'jadwalsiswa', 'absensi-siswa', 'profil-siswa', 'pengumuman-siswa', 'penugasanmengajar', 'komponennilai', 'kktpmapel', 'inputnilai', 'finalisasirapor', 'koreksinilai', 'raporwalikelas', 'raporsiswa', 'notifikasi', 'wali-akun', 'wali-beranda', 'wali-antrian-verifikasi', 'wali-relasi', 'wali-akademik', 'berandaguru', 'jadwalguru', 'dashboardkeuangan', 'datatagihan', 'tarif', 'beasiswa', 'transaksipembayaran', 'bayartagihan', 'bayar-publik', 'pembayaranmanual', 'rekonsiliasikeuangan', 'refundkoreksi', 'pembebasandenda'];
 
 Route::get('/', function () {
     return view('login');
@@ -250,6 +251,9 @@ Route::middleware([auth::class, 'cek.akun', 'force.password'])->group(
                 Route::get('jamhari', App\Livewire\JamhariComponent::class)->name('jamhari');
                 // Route lama dipertahankan sebagai pengalihan agar tautan/bookmark tidak rusak.
                 Route::redirect('jampelajaran', 'jamhari')->name('jampelajaran');
+
+                // Legacy jadwal: superadmin + inner guard di komponen.
+                Route::get('jadwal', JadwalComponent::class)->name('jadwal')->middleware('menu.access');
                 Route::get('pengampu', PengampuComponent::class)->name('pengampu');
                 Route::get('penugasanmengajar', PenugasanMengajarComponent::class)->name('penugasanmengajar');
                 Route::get('komponennilai', KomponenNilaiComponent::class)->name('komponennilai');
