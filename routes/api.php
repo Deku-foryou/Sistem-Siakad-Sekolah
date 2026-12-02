@@ -3,8 +3,11 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FcmTokenController;
 use App\Http\Controllers\Api\V1\NotifikasiSiswaController;
+use App\Http\Controllers\Api\V1\PengajuanIzinSiswaController;
+use App\Http\Controllers\Api\V1\PengajuanIzinWaliController;
 use App\Http\Controllers\Api\V1\PengumumanSiswaController;
 use App\Http\Controllers\Api\V1\SiswaController;
+use App\Http\Controllers\Api\V1\SiswaKelasController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -40,6 +43,14 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('absensi/harian', [SiswaController::class, 'absensiHarian'])->name('absensi.harian');
                 Route::get('absensi/periode', [SiswaController::class, 'absensiPeriode'])->name('absensi.periode');
                 Route::get('absensi/perjam', [SiswaController::class, 'absensiPerjam'])->name('absensi.perjam');
+                // Kelas siswa (read-only): kelas aktif, teman sekelas, rekap absensi kelas (agregat).
+                // Kelas {kelas} WAJIB rombel aktif milik siswa login (anti-IDOR); tidak ada parameter siswa.
+                Route::get('kelas', [SiswaKelasController::class, 'index'])->name('kelas.index');
+                Route::get('kelas/{kelas}', [SiswaKelasController::class, 'show'])->whereNumber('kelas')->name('kelas.show');
+                Route::get('kelas/{kelas}/siswa', [SiswaKelasController::class, 'siswa'])->whereNumber('kelas')->name('kelas.siswa');
+                Route::get('kelas/{kelas}/absensi', [SiswaKelasController::class, 'absensi'])->whereNumber('kelas')->name('kelas.absensi');
+                Route::get('kelas/{kelas}/absensi/riwayat', [SiswaKelasController::class, 'absensiRiwayat'])->whereNumber('kelas')->name('kelas.absensi.riwayat');
+
                 Route::get('nilai', [SiswaController::class, 'nilai'])->name('nilai');
                 Route::get('rapor', [SiswaController::class, 'rapor'])->name('rapor');
                 Route::get('rapor/{semesterId}/{kelasId}', [SiswaController::class, 'raporDetail'])
@@ -55,6 +66,26 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('notifikasi/{id}', [NotifikasiSiswaController::class, 'show'])->whereNumber('id')->name('notifikasi.show');
                 Route::patch('notifikasi/{id}/read', [NotifikasiSiswaController::class, 'read'])->whereNumber('id')->name('notifikasi.read');
                 Route::patch('notifikasi/read-all', [NotifikasiSiswaController::class, 'readAll'])->name('notifikasi.read-all');
+
+                // FITUR PENGAJUAN IZIN & SAKIT (siswa) — read-only absensi; tidak mengubah absensi dari client.
+                Route::prefix('pengajuan-izin')->name('pengajuan-izin.')->group(function () {
+                    Route::post('/', [PengajuanIzinSiswaController::class, 'store'])->name('store');
+                    Route::get('/', [PengajuanIzinSiswaController::class, 'index'])->name('index');
+                    Route::get('{id}', [PengajuanIzinSiswaController::class, 'show'])->whereNumber('id')->name('show');
+                    Route::post('{id}/batalkan', [PengajuanIzinSiswaController::class, 'batalkan'])->whereNumber('id')->name('batalkan');
+                    Route::get('{id}/lampiran/{lampiranId}', [PengajuanIzinSiswaController::class, 'lampiran'])->whereNumber(['id', 'lampiranId'])->name('lampiran');
+                });
+            });
+
+            // FITUR PERSETUJUAN PENGAJUAN IZIN & SAKIT — wali kelas (role guru + wali kelas kelas).
+            Route::middleware('api.role:guru')->prefix('wali-kelas')->name('wali-kelas.')->group(function () {
+                Route::prefix('pengajuan-izin')->name('pengajuan-izin.')->group(function () {
+                    Route::get('/', [PengajuanIzinWaliController::class, 'index'])->name('index');
+                    Route::get('{id}', [PengajuanIzinWaliController::class, 'show'])->whereNumber('id')->name('show');
+                    Route::post('{id}/setujui', [PengajuanIzinWaliController::class, 'setujui'])->whereNumber('id')->name('setujui');
+                    Route::post('{id}/tolak', [PengajuanIzinWaliController::class, 'tolak'])->whereNumber('id')->name('tolak');
+                    Route::get('{id}/lampiran/{lampiranId}', [PengajuanIzinWaliController::class, 'lampiran'])->whereNumber(['id', 'lampiranId'])->name('lampiran');
+                });
             });
 
             // Fase 4: Keuangan (siswa & wali)
