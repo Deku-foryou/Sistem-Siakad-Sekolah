@@ -90,10 +90,11 @@ class NotifikasiSiswaController extends \App\Http\Controllers\Controller
             return ApiResponse::fail('Notifikasi tidak ditemukan.', 404, [], 'NOTIFIKASI_NOT_FOUND');
         }
 
+        // OPTIMIZED: proyeksi kolom minimal; tidak menarik seluruh baris.
         $penerima = \App\Models\NotifikasiPenerima::query()
             ->where('notifikasi_idnotifikasi', $id)
             ->where('user_iduser', $user->id)
-            ->first();
+            ->first(['dibaca_pada']);
 
         return ApiResponse::ok([
             'id' => $id,

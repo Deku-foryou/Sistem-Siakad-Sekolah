@@ -272,14 +272,16 @@ class RaporSiswaService
             return $kosong;
         }
 
+        // OPTIMIZED: select minimal columns to reduce payload.
         $perTanggal = AbsensiHarian::query()
             ->where('tahunajaran_idtahunajaran', $semester->tahunajaran_idtahunajaran)
             ->where('semester_idsemester', $semesterId)
             ->where('kelas_idkelas', $kelasId)
             ->where('siswa_idsiswa', $siswaId)
+            ->select(['tanggal', 'status'])
             ->get()
-            ->keyBy(fn (AbsensiHarian $item) => $item->tanggal->format('Y-m-d'))
-            ->map(fn (AbsensiHarian $item) => (string) $item->status);
+            ->keyBy(fn ($item) => \Illuminate\Support\Carbon::parse($item->tanggal)->format('Y-m-d'))
+            ->map(fn ($item) => (string) $item->status);
 
         $perJam = AbsensiPerjam::query()
             ->join('jadwal_pertemuan as jp', 'jp.idjadwal_pertemuan', '=', 'absensi_perjam.jadwal_pertemuan_idjadwal_pertemuan')

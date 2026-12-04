@@ -22,7 +22,14 @@ class KeuanganController extends Controller
     {
         $user = $request->user();
         if ($user->level === 'siswa') {
-            return $user->siswa()->where('status', 'aktif')->first();
+            // OPTIMIZED: reuse `$user->siswa` (hasOne cached per request) instead of
+            // a fresh `siswa()` query each call; keep `status=aktif` authorization.
+            $siswa = $user->siswa;
+            if (! $siswa || $siswa->status !== 'aktif') {
+                return null;
+            }
+
+            return $siswa;
         }
 
         if ($user->level === 'wali') {
