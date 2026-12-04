@@ -23,6 +23,7 @@ use App\Support\Hari;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * API akademik READ-ONLY untuk role siswa.
@@ -51,24 +52,87 @@ class SiswaController extends \App\Http\Controllers\Controller
         $konteks = KonteksAkademikService::ambil();
         $kelasList = app(JadwalSiswaService::class)->kelasAktif($siswa->idsiswa, $konteks);
 
+        // Foto profil: hanya bila kolom terisi DAN file ada di disk public (selaras halaman profil Laravel).
+        $fotoUrl = null;
+        if ($siswa->foto && Storage::disk('public')->exists($siswa->foto)) {
+            $fotoUrl = Storage::disk('public')->url($siswa->foto);
+        }
+
         return ApiResponse::ok([
+            // A. Identitas
             'id' => $siswa->idsiswa,
             'nisn' => $siswa->nisn,
             'nis' => $siswa->nis,
             'nama' => $siswa->nama,
+            'foto_url' => $fotoUrl,
+            // NIK ditampilkan tersamarkan (hanya 4 digit terakhir), selaras halaman profil Laravel.
+            'nik' => $this->nikTersamarkan($siswa->nik),
+            // B. Informasi pribadi
             'jenis_kelamin' => $siswa->jenis_kelamin,
+            'tempat_lahir' => $siswa->tempat_lahir ?: null,
+            'tanggal_lahir' => $siswa->tanggal_lahir?->toDateString(),
+            'agama' => $siswa->agama ?: null,
             'tahun_masuk' => $siswa->tahun_masuk,
+            'asal_sekolah' => $siswa->asal_sekolah ?: null,
             'status' => $siswa->status,
+            // C. Kontak siswa
+            'alamat' => $siswa->alamat ?: null,
+            'telepon_siswa' => $siswa->telepon_siswa ?: null,
+            'email' => $siswa->email ?: null,
+            // D. Orang tua / wali
+            'nama_ayah' => $siswa->nama_ayah ?: null,
+            'telepon_ayah' => $siswa->telepon_ayah ?: null,
+            'nama_ibu' => $siswa->nama_ibu ?: null,
+            'telepon_ibu' => $siswa->telepon_ibu ?: null,
+            'nama_wali' => $siswa->nama_wali ?: null,
+            'telepon_wali' => $siswa->telepon_wali ?: null,
+            'telepon_ortu' => $siswa->telepon_ortu ?: null,
+            // E. Kelas aktif (penempatan aktif tahun ajaran aktif; sumber JadwalSiswaService)
             'kelas' => $kelasList->map(fn ($k) => [
                 'id' => $k->idkelas,
                 'nama' => $k->nama,
                 'tingkat' => $k->tingkat,
+                'jenis' => $k->jenis,
+                'rombel' => $k->rombel,
+                'jurusan' => $k->jurusan ? [
+                    'id' => $k->jurusan->idjurusan,
+                    'nama' => $k->jurusan->nama,
+                ] : null,
+                'wali' => $k->wali ? [
+                    'id' => $k->wali->idguru,
+                    'nama' => $k->wali->nama,
+                ] : null,
             ])->values(),
+            // F. Konteks akademik aktif (selaras halaman profil Laravel)
+            'konteks' => [
+                'valid' => $konteks->valid(),
+                'peringatan' => $konteks->pesanPeringatan(),
+                'tahun_ajaran' => $konteks->tahunAjaran ? [
+                    'id' => $konteks->tahunAjaran->idtahunajaran,
+                    'nama' => $konteks->tahunAjaran->nama,
+                ] : null,
+                'semester' => $konteks->semester ? [
+                    'id' => $konteks->semester->idsemester,
+                    'nama' => $konteks->semester->nama,
+                ] : null,
+            ],
+            // G. Informasi akun (tanpa password/token/credential)
             'akun' => [
                 'username' => $request->user()->username ?: '-',
                 'wajib_ganti_password' => (bool) $request->user()->wajib_ganti_password,
             ],
         ], 'Berhasil');
+    }
+
+    /** NIK tersamarkan: hanya 4 digit terakhir (selaras halaman profil Laravel). */
+    private function nikTersamarkan(?string $nik): ?string
+    {
+        $nik = trim((string) $nik);
+        if ($nik === '') {
+            return null;
+        }
+
+        return '***-****-****-'.mb_substr($nik, -4);
     }
 
     public function beranda(Request $request): JsonResponse
