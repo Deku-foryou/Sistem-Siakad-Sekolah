@@ -8,7 +8,7 @@
         <div class="">
 
             <div class="card p-2">
-                <iframe src="{{ asset('storage/tutorial-website/' . $getDocs->content) }}" frameborder="0" width="100%"
+                <iframe src="{{ route('docs.file', $getDocs->iddocs) }}" frameborder="0" width="100%"
                     style="height: 90vh"></iframe>
             </div>
 

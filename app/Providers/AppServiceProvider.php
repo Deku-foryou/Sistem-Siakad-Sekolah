@@ -75,5 +75,14 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($request->ip().'|'.$identifier);
         });
+
+        // PDF dokumentasi: kuota terpisah per pengguna terautentikasi, bukan per IP.
+        RateLimiter::for('docs-file', function (Request $request) {
+            $user = $request->user();
+            $kunci = $user ? 'user:'.$user->getAuthIdentifier() : 'ip:'.$request->ip();
+
+            return Limit::perMinute((int) config('siakad.docs_file_rate_limit_per_minute', 60))
+                ->by($kunci);
+        });
     }
 }

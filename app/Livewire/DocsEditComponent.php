@@ -3,7 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Docs;
-use Illuminate\Support\Facades\Storage;
+use App\Services\Docs\DocsFileService;
 use Jantinnerezo\LivewireAlert\LivewireAlert;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -79,37 +79,33 @@ class DocsEditComponent extends Component
 
         $namaLama = $docs->content;
         $namaBaru = null;
+        $files = app(DocsFileService::class);
+        $fileBaruTersimpan = false;
 
         if ($this->content instanceof \Illuminate\Http\UploadedFile) {
             $namaBaru = 'docs_'.now()->format('YmdHis').'_'.uniqid('', true).'.'.$this->content->extension();
             $baru['content'] = $namaBaru;
+
+            // Simpan file baru lebih dulu; file lama tetap utuh sampai commit.
+            $files->store($this->content, $namaBaru);
+            $fileBaruTersimpan = true;
         }
 
         try {
-            \Illuminate\Support\Facades\DB::transaction(function () use ($docs, $baru, $namaBaru) {
-                if ($namaBaru !== null) {
-                    $this->content->storeAs('tutorial-website', $namaBaru);
-                }
+            \Illuminate\Support\Facades\DB::transaction(function () use ($docs, $baru) {
                 $docs->fill($baru)->save();
             });
         } catch (\Throwable $e) {
-            if ($namaBaru !== null) {
-                try {
-                    Storage::delete('tutorial-website/'.$namaBaru);
-                } catch (\Throwable) {
-                    \Illuminate\Support\Facades\Log::warning('docs-edit: gagal menghapus file yatim', ['nama' => $namaBaru]);
-                }
+            if ($fileBaruTersimpan) {
+                $files->delete($namaBaru, 'docs-edit');
             }
 
             throw $e;
         }
 
-        if ($namaBaru !== null && $namaLama) {
-            try {
-                Storage::delete('tutorial-website/'.$namaLama);
-            } catch (\Throwable) {
-                \Illuminate\Support\Facades\Log::warning('docs-edit: gagal menghapus file lama', ['nama' => $namaLama]);
-            }
+        // Hapus file lama hanya setelah transaksi database berhasil.
+        if ($fileBaruTersimpan && $namaLama) {
+            $files->delete($namaLama, 'docs-edit');
         }
 
         $this->alert('success', 'Dokumentasi Berhasil di Ubah');

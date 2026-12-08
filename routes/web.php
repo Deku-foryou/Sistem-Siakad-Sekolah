@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DocsFileController;
 use App\Http\Controllers\ImportDownloadController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MidtransWebhookController;
@@ -286,6 +287,18 @@ Route::middleware([auth::class, 'cek.akun', 'force.password'])->group(
         );
 
         // Non Spatie ---------------------------------------------------------------------
+    }
+);
+
+// PDF dokumentasi dari storage privat.
+// Role dibatasi lebih dulu (403 untuk role tak diizinkan), lalu status akun dan
+// kewajiban ganti password. Route terpisah dari grup Livewire agar pembatasan
+// role file tidak bergantung pada proteksi halaman komponen.
+Route::middleware(['auth', 'docs.file.access', 'throttle:docs-file', 'cek.akun', 'force.password'])->group(
+    function () {
+        Route::get('docs/{id}/file', [DocsFileController::class, 'show'])
+            ->whereNumber('id')
+            ->name('docs.file');
     }
 );
 

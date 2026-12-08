@@ -4,8 +4,8 @@ namespace App\Livewire;
 
 use App\Models\Docs;
 use App\Models\Docscat;
+use App\Services\Docs\DocsFileService;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Jantinnerezo\LivewireAlert\LivewireAlert;
 use Livewire\Component;
@@ -91,25 +91,25 @@ class DocsComponent extends Component
         ]);
 
         $namaFile = 'docs_'.now()->format('YmdHis').'_'.uniqid('', true).'.'.$this->content->extension();
+        $files = app(DocsFileService::class);
+        $fileTersimpan = false;
 
         try {
+            $files->store($this->content, $namaFile);
+            $fileTersimpan = true;
+
             \Illuminate\Support\Facades\DB::transaction(function () use ($namaFile) {
                 $docs = new Docs;
                 $docs->title = $this->title;
-
-                $this->content->storeAs('tutorial-website', $namaFile);
                 $docs->content = $namaFile;
-
                 $docs->urut = (int) $this->urut;
                 $docs->docscat_iddocscat = (int) $this->docscat_iddocscat;
                 $docs->save();
             });
         } catch (\Throwable $e) {
             // Jangan meninggalkan file yatim bila transaksi gagal.
-            try {
-                Storage::delete('tutorial-website/'.$namaFile);
-            } catch (\Throwable) {
-                \Illuminate\Support\Facades\Log::warning('docs-store: gagal menghapus file yatim', ['nama' => $namaFile]);
+            if ($fileTersimpan) {
+                $files->delete($namaFile, 'docs-store');
             }
 
             throw $e;
@@ -181,37 +181,32 @@ class DocsComponent extends Component
 
         $namaLama = $docs->content;
         $namaBaru = null;
+        $files = app(DocsFileService::class);
+        $fileBaruTersimpan = false;
 
         if ($this->content instanceof \Illuminate\Http\UploadedFile) {
             $namaBaru = 'docs_'.now()->format('YmdHis').'_'.uniqid('', true).'.'.$this->content->extension();
             $baru['content'] = $namaBaru;
+
+            $files->store($this->content, $namaBaru);
+            $fileBaruTersimpan = true;
         }
 
         try {
-            \Illuminate\Support\Facades\DB::transaction(function () use ($docs, $baru, $namaBaru) {
-                if ($namaBaru !== null) {
-                    $this->content->storeAs('tutorial-website', $namaBaru);
-                }
+            \Illuminate\Support\Facades\DB::transaction(function () use ($docs, $baru) {
                 $docs->fill($baru)->save();
             });
         } catch (\Throwable $e) {
-            if ($namaBaru !== null) {
-                try {
-                    Storage::delete('tutorial-website/'.$namaBaru);
-                } catch (\Throwable) {
-                    \Illuminate\Support\Facades\Log::warning('docs-update: gagal menghapus file yatim', ['nama' => $namaBaru]);
-                }
+            if ($fileBaruTersimpan) {
+                $files->delete($namaBaru, 'docs-update');
             }
 
             throw $e;
         }
 
-        if ($namaBaru !== null && $namaLama) {
-            try {
-                Storage::delete('tutorial-website/'.$namaLama);
-            } catch (\Throwable) {
-                \Illuminate\Support\Facades\Log::warning('docs-update: gagal menghapus file lama', ['nama' => $namaLama]);
-            }
+        // Hapus file lama hanya setelah transaksi database berhasil.
+        if ($fileBaruTersimpan && $namaLama) {
+            $files->delete($namaLama, 'docs-update');
         }
 
         $this->close();
@@ -236,16 +231,14 @@ class DocsComponent extends Component
         $this->pastikanBolehKelola();
 
         $docs = Docs::query()->findOrFail((int) $this->iddocs);
+
         try {
             $content = $docs->content;
             $docs->delete();
 
+            // File hanya dihapus setelah record database berhasil dihapus.
             if (! is_null($content)) {
-                try {
-                    Storage::delete('tutorial-website/'.$content);
-                } catch (\Throwable) {
-                    \Illuminate\Support\Facades\Log::warning('docs-delete: gagal menghapus file', ['nama' => $content]);
-                }
+                app(DocsFileService::class)->delete($content, 'docs-delete');
             }
 
             $this->alert('success', 'Data docs Berhasil Di hapus');

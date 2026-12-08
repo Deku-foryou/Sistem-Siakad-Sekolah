@@ -69,6 +69,7 @@ class Kernel extends HttpKernel
         'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
         'menu.access' => \App\Http\Middleware\MenuAccessMiddleware::class,
         'check.level' => \App\Http\Middleware\CheckUserLevel::class,
+        'docs.file.access' => \App\Http\Middleware\AllowDocsFileAccess::class,
         'force.password' => \App\Http\Middleware\ForcePasswordChange::class,
         'cek.akun' => \App\Http\Middleware\CekAkunAktif::class,
         'api.role' => \App\Http\Middleware\EnsureApiRole::class,

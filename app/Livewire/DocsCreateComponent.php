@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\Docs;
 use App\Models\Docscat;
+use App\Services\Docs\DocsFileService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Jantinnerezo\LivewireAlert\LivewireAlert;
@@ -58,25 +59,26 @@ class DocsCreateComponent extends Component
         ]);
 
         $namaFile = 'docs_'.now()->format('YmdHis').'_'.uniqid('', true).'.'.$this->content->extension();
+        $files = app(DocsFileService::class);
+        $fileTersimpan = false;
 
         try {
+            // Simpan file lebih dulu; record database hanya dibuat bila file berhasil.
+            $files->store($this->content, $namaFile);
+            $fileTersimpan = true;
+
             DB::transaction(function () use ($namaFile) {
                 $docs = new Docs;
                 $docs->title = $this->title;
-
-                $this->content->storeAs('tutorial-website', $namaFile);
                 $docs->content = $namaFile;
-
                 $docs->urut = (int) $this->urut;
                 $docs->docscat_iddocscat = (int) $this->docscat_iddocscat;
                 $docs->save();
             });
         } catch (\Throwable $e) {
-            // Jangan meninggalkan file yatim bila transaksi gagal.
-            try {
-                \Illuminate\Support\Facades\Storage::delete('tutorial-website/'.$namaFile);
-            } catch (\Throwable) {
-                \Illuminate\Support\Facades\Log::warning('docs-create: gagal menghapus file yatim', ['nama' => $namaFile]);
+            // Jangan meninggalkan file yatim bila penyimpanan database gagal.
+            if ($fileTersimpan) {
+                $files->delete($namaFile, 'docs-create');
             }
 
             throw $e;

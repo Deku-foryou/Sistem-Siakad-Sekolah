@@ -108,8 +108,8 @@
                                                 </td>
                                                 <td>{{ $datas->title }}</td>
                                                 <td>
-                                                    <a href="{{ asset('storage/tutorial-website/' . $datas->content) }}"
-                                                        target="_blank">{{ $datas->content }}</a>
+                                                    <a href="{{ route('docs.file', $datas->iddocs) }}"
+                                                        target="_blank" rel="noopener">{{ $datas->content }}</a>
                                                 </td>
                                                 <td>{{ $datas->urut }}</td>
                                                 <td>{{ $datas->docscat->docscat ?? '-' }}</td>

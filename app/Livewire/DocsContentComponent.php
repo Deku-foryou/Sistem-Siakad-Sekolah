@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Docs;
+use App\Services\Docs\DocsFileService;
 use Livewire\Component;
 
 /**
@@ -28,7 +29,11 @@ class DocsContentComponent extends Component
         $getDocs = Docs::query()->find($this->id);
 
         abort_if(! $getDocs, 404);
-        abort_if(! preg_match('/^[A-Za-z0-9._-]+$/', (string) $getDocs->content), 404);
+
+        $files = app(DocsFileService::class);
+
+        abort_if(! $files->namaValid((string) $getDocs->content), 404);
+        abort_if(! $files->exists((string) $getDocs->content), 404);
 
         return view('livewire.docs-content-component', [
             'getDocs' => $getDocs,

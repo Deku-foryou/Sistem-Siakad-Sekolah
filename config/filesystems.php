@@ -44,6 +44,15 @@ return [
             'throw' => false,
         ],
 
+        // Dokumentasi (PDF) disimpan privat, di luar public/storage.
+        // Root sengaja storage/app/private agar tidak dapat diakses langsung via web.
+        'dokumentasi' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
