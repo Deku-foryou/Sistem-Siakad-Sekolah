@@ -73,9 +73,9 @@ class AuthController extends Controller
             $rules['email'] = 'email|max:255|unique:users,email,'.$id;
         }
 
-        // Foto profil: hanya JPG/JPEG/PNG maks. 5 MB; validasi backend.
+        // Foto profil: hanya JPG/JPEG/PNG/WebP maks. 5 MB; validasi backend.
         if ($request->hasFile('foto')) {
-            $rules['foto'] = 'image|mimes:jpg,jpeg,png|max:5120';
+            $rules['foto'] = 'image|mimes:jpg,jpeg,png,webp|max:5120';
         }
 
         $request->validate($rules);
@@ -88,10 +88,11 @@ class AuthController extends Controller
         }
 
         $fotoPathBaruOuter = null;
+        $fotoLamaUntukDihapus = null;
         $fotoService = app(FotoSiswaService::class);
 
         try {
-            return DB::transaction(function () use ($request, $id, $fotoUpload, $fotoService, &$fotoPathBaruOuter) {
+            $hasil = DB::transaction(function () use ($request, $id, $fotoUpload, $fotoService, &$fotoPathBaruOuter, &$fotoLamaUntukDihapus) {
                 $user = User::query()
                     ->lockForUpdate()
                     ->findOrFail($id);
@@ -99,6 +100,32 @@ class AuthController extends Controller
                 $siswa = null;
                 $fotoPathBaru = null;
                 $fotoLama = null;
+                $passwordChanged = false;
+
+                $user->name = $request->name;
+                // username read-only: tidak diubah dari form
+                if ($request->filled('email')) {
+                    $user->email = $request->email;
+                }
+
+                // Seluruh validasi password dilakukan SEBELUM file baru disimpan.
+                if (! Hash::check($request->lastPassword, $user->password)) {
+                    return redirect()->back()->with('error', 'Password Lama Anda Salah');
+                }
+
+                if ($request->filled('password')) {
+                    if ($request->password != $request->confirmpassword) {
+                        return redirect()->back()->with('error', 'Konfirmasi Password tidak sama');
+                    }
+
+                    if (strlen($request->password) < 8) {
+                        return redirect()->back()->with('error', 'Password baru minimal 8 karakter');
+                    }
+
+                    if (Hash::check($request->password, $user->password)) {
+                        return redirect()->back()->with('error', 'Password baru tidak boleh sama dengan password lama');
+                    }
+                }
 
                 if ($fotoUpload) {
                     $siswa = $user->siswa()->lockForUpdate()->first();
@@ -120,34 +147,7 @@ class AuthController extends Controller
                     $siswa->save();
                 }
 
-                $passwordChanged = false;
-
-                $user->name = $request->name;
-                // username read-only: tidak diubah dari form
-                if ($request->filled('email')) {
-                    $user->email = $request->email;
-                }
-
-                // Check if the provided last password matches the current password
-                if (! Hash::check($request->lastPassword, $user->password)) {
-                    return redirect()->back()->with('error', 'Password Lama Anda Salah');
-                }
-
                 if ($request->filled('password')) {
-                    // Check if password and confirm password match
-                    if ($request->password != $request->confirmpassword) {
-                        return redirect()->back()->with('error', 'Konfirmasi Password tidak sama');
-                    }
-
-                    if (strlen($request->password) < 8) {
-                        return redirect()->back()->with('error', 'Password baru minimal 8 karakter');
-                    }
-
-                    if (Hash::check($request->password, $user->password)) {
-                        return redirect()->back()->with('error', 'Password baru tidak boleh sama dengan password lama');
-                    }
-
-                    // Hash and save the new password
                     $user->password = Hash::make($request->password);
                     $user->wajib_ganti_password = false;
                     $passwordChanged = true;
@@ -155,15 +155,21 @@ class AuthController extends Controller
 
                 $user->save();
 
-                // Foto lama baru dihapus setelah transaksi sukses (jangan hapus sebelum commit).
+                // Foto lama dihapus setelah transaksi database berhasil.
                 if ($fotoLama) {
-                    DB::afterCommit(fn () => $fotoService->hapus($fotoLama, 'profil-siswa'));
+                    $fotoLamaUntukDihapus = $fotoLama;
                 }
 
                 $redirect = $passwordChanged ? BerandaUrl::untuk($user) : '/setting';
 
                 return redirect($redirect)->with('success', $fotoPathBaru ? 'Foto profil berhasil diperbarui.' : 'Data Berhasil Diperbarui');
             });
+
+            if ($fotoLamaUntukDihapus) {
+                $fotoService->hapus($fotoLamaUntukDihapus, 'profil-siswa');
+            }
+
+            return $hasil;
         } catch (\Throwable $e) {
             // Bila transaksi gagal setelah file tersimpan, bersihkan file baru agar tidak orphan.
             if ($fotoPathBaruOuter) {

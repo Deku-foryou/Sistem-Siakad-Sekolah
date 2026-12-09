@@ -3,10 +3,14 @@
 namespace Tests\Feature\SiswaFoto;
 
 use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\Kelassiswa;
 use App\Models\Siswa;
+use App\Models\Tahunajaran;
 use App\Models\User;
 use App\Models\Walimurid;
 use App\Services\FotoSiswaService;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -121,6 +125,60 @@ class SiswaFotoTest extends TestCase
         $this->actingAs($admin)
             ->get(route('siswa.foto', $siswa->idsiswa))
             ->assertOk();
+
+        $superadmin = $this->buatUserLevel('superadmin');
+        $this->actingAs($superadmin)
+            ->get(route('siswa.foto', $siswa->idsiswa))
+            ->assertOk();
+    }
+
+    public function test_siswa_tidak_dapat_melihat_foto_siswa_lain_meski_sekelas(): void
+    {
+        [$userA, $siswaA] = $this->buatSiswa();
+        [$userB, $siswaB] = $this->buatSiswa();
+        $this->tulisFoto($siswaA);
+        $this->buatKelas([$siswaA, $siswaB]);
+
+        $this->actingAs($userB)
+            ->get(route('siswa.foto', $siswaA->idsiswa))
+            ->assertForbidden();
+
+        // Manipulasi identifier lewat query string tidak boleh mengubah target.
+        $this->actingAs($userB)
+            ->get(route('siswa.foto', $siswaA->idsiswa).'?id='.$siswaB->idsiswa.'&siswa_id='.$siswaB->idsiswa)
+            ->assertForbidden();
+    }
+
+    public function test_wali_pending_ditolak(): void
+    {
+        [, $siswa] = $this->buatSiswa();
+        $this->tulisFoto($siswa);
+        $wali = $this->buatWali($siswa, 'pending');
+
+        $this->actingAs($wali)
+            ->get(route('siswa.foto', $siswa->idsiswa))
+            ->assertForbidden();
+    }
+
+    public function test_guru_wali_kelas_dapat_melihat_foto(): void
+    {
+        [, $siswa] = $this->buatSiswa();
+        $this->tulisFoto($siswa);
+
+        $guruUser = $this->buatUserLevel('guru');
+        $guru = Guru::create([
+            'user_iduser' => $guruUser->id,
+            'nip' => 'NIP'.random_int(100000000, 999999999),
+            'nama' => $guruUser->name,
+            'jenis_kelamin' => 'L',
+            'tanggal_lahir' => '1990-01-01',
+            'status' => 'aktif',
+        ]);
+        $this->buatKelas([$siswa], $guru);
+
+        $this->actingAs($guruUser)
+            ->get(route('siswa.foto', $siswa->idsiswa))
+            ->assertOk();
     }
 
     public function test_siswa_lain_dan_wali_tidak_terhubung_mendapat_403(): void
@@ -175,6 +233,130 @@ class SiswaFotoTest extends TestCase
         $this->actingAs($user)
             ->get(route('siswa.foto', $siswa->idsiswa))
             ->assertNotFound();
+    }
+
+    public function test_password_lama_salah_tidak_mengubah_foto(): void
+    {
+        [$user, $siswa] = $this->buatSiswa();
+        $namaLama = $this->tulisFoto($siswa);
+        $filesSebelum = Storage::disk(FotoSiswaService::DISK)->allFiles('siswa');
+
+        $response = $this->actingAs($user)->post(route('profil.edit', $user->id), [
+            'name' => $user->name,
+            'lastPassword' => 'password-salah',
+            'foto' => UploadedFile::fake()->image('baru.jpg', 20, 20),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error', 'Password Lama Anda Salah');
+
+        $siswa->refresh();
+        $this->assertSame($namaLama, $siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertExists($namaLama);
+        $this->assertSame($filesSebelum, Storage::disk(FotoSiswaService::DISK)->allFiles('siswa'));
+    }
+
+    public function test_password_baru_tidak_valid_tidak_mengubah_foto(): void
+    {
+        [$user, $siswa] = $this->buatSiswa();
+        $namaLama = $this->tulisFoto($siswa);
+        $filesSebelum = Storage::disk(FotoSiswaService::DISK)->allFiles('siswa');
+
+        $response = $this->actingAs($user)->post(route('profil.edit', $user->id), [
+            'name' => $user->name,
+            'lastPassword' => 'password123',
+            'password' => 'pendek',
+            'confirmpassword' => 'pendek',
+            'foto' => UploadedFile::fake()->image('baru.jpg', 20, 20),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error', 'Password baru minimal 8 karakter');
+
+        $siswa->refresh();
+        $this->assertSame($namaLama, $siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertExists($namaLama);
+        $this->assertSame($filesSebelum, Storage::disk(FotoSiswaService::DISK)->allFiles('siswa'));
+    }
+
+    public function test_upload_gagal_tidak_mengubah_database_atau_file_lama(): void
+    {
+        [$user, $siswa] = $this->buatSiswa();
+        $namaLama = $this->tulisFoto($siswa);
+        $filesSebelum = Storage::disk(FotoSiswaService::DISK)->allFiles('siswa');
+
+        $this->mock(FotoSiswaService::class, function ($mock): void {
+            $mock->shouldReceive('simpan')->andThrow(new \RuntimeException('uji-gagal-simpan-foto'));
+        });
+
+        $response = $this->actingAs($user)->post(route('profil.edit', $user->id), [
+            'name' => $user->name,
+            'lastPassword' => 'password123',
+            'foto' => UploadedFile::fake()->image('baru.jpg', 20, 20),
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('error', 'Gagal menyimpan foto. Silakan coba lagi.');
+
+        $siswa->refresh();
+        $this->assertSame($namaLama, $siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertExists($namaLama);
+        $this->assertSame($filesSebelum, Storage::disk(FotoSiswaService::DISK)->allFiles('siswa'));
+    }
+
+    public function test_kegagalan_database_setelah_file_baru_disimpan_membersihkan_file_baru(): void
+    {
+        [$user, $siswa] = $this->buatSiswa();
+        $namaLama = $this->tulisFoto($siswa);
+        $dispatcher = Siswa::getEventDispatcher();
+        $gagal = false;
+
+        try {
+            Siswa::setEventDispatcher(new Dispatcher);
+            Siswa::saving(function (): void {
+                throw new \RuntimeException('uji-db-gagal');
+            });
+
+            $this->withoutExceptionHandling();
+
+            try {
+                $this->actingAs($user)->post(route('profil.edit', $user->id), [
+                    'name' => $user->name,
+                    'lastPassword' => 'password123',
+                    'foto' => UploadedFile::fake()->image('baru.jpg', 20, 20),
+                ]);
+            } catch (\RuntimeException $e) {
+                $gagal = true;
+                $this->assertSame('uji-db-gagal', $e->getMessage());
+            }
+        } finally {
+            Siswa::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertTrue($gagal);
+
+        $siswa->refresh();
+        $this->assertSame($namaLama, $siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertExists($namaLama);
+        $this->assertSame([$namaLama], Storage::disk(FotoSiswaService::DISK)->allFiles('siswa'));
+    }
+
+    public function test_penggantian_foto_berhasil_menghapus_file_lama_setelah_commit(): void
+    {
+        [$user, $siswa] = $this->buatSiswa();
+        $namaLama = $this->tulisFoto($siswa);
+
+        $this->actingAs($user)->post(route('profil.edit', $user->id), [
+            'name' => $user->name,
+            'lastPassword' => 'password123',
+            'foto' => UploadedFile::fake()->image('baru.jpg', 20, 20),
+        ])->assertRedirect();
+
+        $siswa->refresh();
+
+        $this->assertNotSame($namaLama, $siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertExists($siswa->foto);
+        Storage::disk(FotoSiswaService::DISK)->assertMissing($namaLama);
     }
 
     public function test_migrasi_foto_idempotent_dan_tidak_menimpa_tujuan(): void
@@ -276,6 +458,32 @@ class SiswaFotoTest extends TestCase
         $siswa->save();
 
         return $path;
+    }
+
+    private function buatKelas(array $siswaList, ?Guru $waliKelas = null): Kelas
+    {
+        $ta = Tahunajaran::firstOrCreate(
+            ['nama' => 'UJI-FOTO-TA'],
+            ['aktif' => true],
+        );
+
+        $kelas = Kelas::create([
+            'tahunajaran_idtahunajaran' => $ta->idtahunajaran,
+            'nama' => 'UJI-FOTO-'.Str::random(6),
+            'tingkat' => '10',
+            'jenis' => 'induk',
+            'guru_idguru' => $waliKelas?->idguru,
+        ]);
+
+        foreach ($siswaList as $siswa) {
+            Kelassiswa::create([
+                'kelas_idkelas' => $kelas->idkelas,
+                'siswa_idsiswa' => $siswa->idsiswa,
+                'status' => 'aktif',
+            ]);
+        }
+
+        return $kelas;
     }
 
     private function pngBytes(): string

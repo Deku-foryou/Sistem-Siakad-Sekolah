@@ -77,21 +77,8 @@ class SiswaFotoController extends Controller
             $pemilik = $user->siswa()->first();
             abort_unless($pemilik, 403);
 
-            if ((int) $pemilik->idsiswa === (int) $siswa->idsiswa) {
-                return;
-            }
-
-            $kelasSendiri = Kelassiswa::query()
-                ->where('siswa_idsiswa', $pemilik->idsiswa)
-                ->where('status', 'aktif')
-                ->pluck('kelas_idkelas');
-
-            $kelasTarget = Kelassiswa::query()
-                ->where('siswa_idsiswa', $siswa->idsiswa)
-                ->where('status', 'aktif')
-                ->pluck('kelas_idkelas');
-
-            abort_unless($kelasSendiri->intersect($kelasTarget)->isNotEmpty(), 403);
+            // Kebijakan resmi: siswa hanya boleh melihat fotonya sendiri.
+            abort_unless((int) $pemilik->idsiswa === (int) $siswa->idsiswa, 403);
 
             return;
         }

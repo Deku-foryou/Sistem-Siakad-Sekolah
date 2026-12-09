@@ -74,7 +74,7 @@
                     @if ($userFind->level === 'siswa')
                         <label for="foto" class="btn btn-outline-primary btn-sm mb-2" data-bs-toggle="tooltip" data-bs-placement="top" title="Pilih foto dari perangkat Anda"><i class="fa-solid fa-upload me-1" aria-hidden="true"></i>Pilih Foto</label>
                         <div id="fotoNama" class="text-secondary" style="font-size:12px; min-height: 1.2em;"></div>
-                        <div class="text-secondary" style="font-size:14px;">JPG/JPEG/PNG, maksimal 5 MB</div>
+                        <div class="text-secondary" style="font-size:14px;">JPG/JPEG/PNG/WebP, maksimal 5 MB</div>
                         <div class="text-muted mt-1" style="font-size:12px;">Foto disimpan setelah Anda klik <strong>Save Change</strong>.</div>
                     @else
                         <div class="text-secondary" style="font-size:14px;">Unggah foto profil saat ini hanya tersedia untuk akun siswa.</div>
