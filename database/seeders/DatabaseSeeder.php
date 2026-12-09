@@ -15,6 +15,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Di luar local/testing jangan pernah menjalankan data demo atau
+        // membuat akun default. Gunakan inisialisasi master data produksi.
+        if (! app()->environment(['local', 'testing'])) {
+            $this->call(ProductionSeeder::class);
+
+            return;
+        }
+
         // Seed default paket/rolecat
         $this->call([
             PaketDefaultSeeder::class,
