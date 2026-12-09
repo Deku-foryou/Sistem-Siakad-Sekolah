@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\FotoSiswaService;
 use App\Support\BerandaUrl;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
@@ -88,9 +88,10 @@ class AuthController extends Controller
         }
 
         $fotoPathBaruOuter = null;
+        $fotoService = app(FotoSiswaService::class);
 
         try {
-            return DB::transaction(function () use ($request, $id, $fotoUpload, &$fotoPathBaruOuter) {
+            return DB::transaction(function () use ($request, $id, $fotoUpload, $fotoService, &$fotoPathBaruOuter) {
                 $user = User::query()
                     ->lockForUpdate()
                     ->findOrFail($id);
@@ -105,9 +106,8 @@ class AuthController extends Controller
                         return redirect()->back()->with('error', 'Data siswa tidak ditemukan untuk akun ini.');
                     }
 
-                    $ext = strtolower($fotoUpload->getClientOriginalExtension());
                     try {
-                        $fotoPathBaru = $fotoUpload->storeAs('siswa', 'siswa-'.$siswa->idsiswa.'-'.now()->format('YmdHis').'-'.uniqid().'.'.$ext, 'public');
+                        $fotoPathBaru = $fotoService->simpan($fotoUpload, $siswa->idsiswa);
                     } catch (\Throwable $e) {
                         report($e);
 
@@ -157,7 +157,7 @@ class AuthController extends Controller
 
                 // Foto lama baru dihapus setelah transaksi sukses (jangan hapus sebelum commit).
                 if ($fotoLama) {
-                    DB::afterCommit(fn () => Storage::disk('public')->delete($fotoLama));
+                    DB::afterCommit(fn () => $fotoService->hapus($fotoLama, 'profil-siswa'));
                 }
 
                 $redirect = $passwordChanged ? BerandaUrl::untuk($user) : '/setting';
@@ -167,7 +167,7 @@ class AuthController extends Controller
         } catch (\Throwable $e) {
             // Bila transaksi gagal setelah file tersimpan, bersihkan file baru agar tidak orphan.
             if ($fotoPathBaruOuter) {
-                Storage::disk('public')->delete($fotoPathBaruOuter);
+                $fotoService->hapus($fotoPathBaruOuter, 'profil-siswa');
             }
 
             throw $e;

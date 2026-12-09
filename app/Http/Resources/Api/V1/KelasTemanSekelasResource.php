@@ -22,7 +22,7 @@ class KelasTemanSekelasResource extends JsonResource
         return [
             'id' => $siswa ? (int) $siswa->idsiswa : null,
             'nama' => $siswa?->nama,
-            'foto' => $siswa?->foto,
+            'foto' => $siswa?->foto ? route('siswa.foto', $siswa->idsiswa) : null,
         ];
     }
 }

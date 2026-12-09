@@ -8,6 +8,7 @@ use App\Http\Controllers\MidtransWebhookController;
 use App\Http\Controllers\PembayaranManualDownloadController;
 use App\Http\Controllers\RefundDokumenDownloadController;
 use App\Http\Controllers\RekonsiliasiExportController;
+use App\Http\Controllers\SiswaFotoController;
 use App\Livewire\AbsensiHarianComponent;
 use App\Livewire\AppmenucatComponent;
 use App\Livewire\AppmenunewComponent;
@@ -299,6 +300,16 @@ Route::middleware(['auth', 'docs.file.access', 'throttle:docs-file', 'cek.akun',
         Route::get('docs/{id}/file', [DocsFileController::class, 'show'])
             ->whereNumber('id')
             ->name('docs.file');
+    }
+);
+
+// Foto profil siswa dari storage privat. Menerima sesi web maupun Bearer
+// Sanctum agar Flutter dapat mengambil bytes dengan header Authorization.
+Route::middleware(['auth:web,sanctum', 'cek.akun'])->group(
+    function () {
+        Route::get('siswa/{id}/foto', [SiswaFotoController::class, 'show'])
+            ->whereNumber('id')
+            ->name('siswa.foto');
     }
 );
 

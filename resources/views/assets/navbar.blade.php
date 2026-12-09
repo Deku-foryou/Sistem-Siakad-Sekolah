@@ -46,8 +46,8 @@
     $navFotoUrl = null;
     if (Auth::user()?->level === 'siswa') {
         $navSiswa = Auth::user()->siswa;
-        if ($navSiswa && $navSiswa->foto && \Illuminate\Support\Facades\Storage::disk('public')->exists($navSiswa->foto)) {
-            $navFotoUrl = \Illuminate\Support\Facades\Storage::disk('public')->url($navSiswa->foto);
+        if ($navSiswa && app(\App\Services\FotoSiswaService::class)->exists($navSiswa->foto)) {
+            $navFotoUrl = route('siswa.foto', $navSiswa->idsiswa);
         }
     }
     $navAvatarUrl = $navFotoUrl ?: 'https://ui-avatars.com/api/?name='.urlencode(Auth::user()->name).'&background=f15833&color=fff&rounded=true';

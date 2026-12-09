@@ -39,7 +39,7 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => env('APP_URL') . '/storage',
+            'url' => env('APP_URL').'/storage',
             'visibility' => 'public',
             'throw' => false,
         ],
@@ -47,6 +47,15 @@ return [
         // Dokumentasi (PDF) disimpan privat, di luar public/storage.
         // Root sengaja storage/app/private agar tidak dapat diakses langsung via web.
         'dokumentasi' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private'),
+            'visibility' => 'private',
+            'throw' => false,
+        ],
+
+        // Disk privat umum (temporary upload Livewire, file internal lain).
+        // Jangan arahkan ke storage/app/public.
+        'private' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
             'visibility' => 'private',
@@ -65,11 +74,10 @@ return [
             'throw' => false,
         ],
 
-
         'hosting' => [
             'driver' => 'local',
-            'root' => storage_path() . '/../../public_html' . '/storage',
-            'url' => env('APP_URL') . '/../../public_html' . '/storage',
+            'root' => storage_path().'/../../public_html'.'/storage',
+            'url' => env('APP_URL').'/../../public_html'.'/storage',
             'visibility' => 'public',
         ],
 

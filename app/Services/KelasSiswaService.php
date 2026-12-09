@@ -306,7 +306,7 @@ class KelasSiswaService
         return [
             'id' => (int) $siswa->idsiswa,
             'nama' => $siswa->nama,
-            'foto' => $siswa->foto,
+            'foto' => $siswa->foto ? route('siswa.foto', $siswa->idsiswa) : null,
         ];
     }
 }

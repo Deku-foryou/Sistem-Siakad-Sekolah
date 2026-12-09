@@ -4,8 +4,8 @@
 @php
     $siswaSetting = $userFind->level === 'siswa' ? $userFind->siswa : null;
     $fotoSettingUrl = null;
-    if ($siswaSetting && $siswaSetting->foto && \Illuminate\Support\Facades\Storage::disk('public')->exists($siswaSetting->foto)) {
-        $fotoSettingUrl = \Illuminate\Support\Facades\Storage::disk('public')->url($siswaSetting->foto);
+    if ($siswaSetting && app(\App\Services\FotoSiswaService::class)->exists($siswaSetting->foto)) {
+        $fotoSettingUrl = route('siswa.foto', $siswaSetting->idsiswa);
     }
     $inisialSetting = collect(preg_split('/\s+/', trim((string) ($userFind->name ?? ''))))
         ->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');

@@ -14,6 +14,7 @@ use App\Http\Resources\Api\V1\NilaiKelompokResource;
 use App\Http\Resources\Api\V1\RaporDetailResource;
 use App\Http\Resources\Api\V1\RaporResource;
 use App\Services\BerandaSiswaService;
+use App\Services\FotoSiswaService;
 use App\Services\JadwalSiswaService;
 use App\Services\KonteksAkademikService;
 use App\Services\RaporSiswaService;
@@ -23,7 +24,6 @@ use App\Support\Hari;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * API akademik READ-ONLY untuk role siswa.
@@ -52,10 +52,10 @@ class SiswaController extends \App\Http\Controllers\Controller
         $konteks = KonteksAkademikService::ambil();
         $kelasList = app(JadwalSiswaService::class)->kelasAktif($siswa->idsiswa, $konteks);
 
-        // Foto profil: hanya bila kolom terisi DAN file ada di disk public (selaras halaman profil Laravel).
+        // Foto profil: URL endpoint privat (butuh sesi/Bearer), bukan storage publik.
         $fotoUrl = null;
-        if ($siswa->foto && Storage::disk('public')->exists($siswa->foto)) {
-            $fotoUrl = Storage::disk('public')->url($siswa->foto);
+        if ($siswa->foto && app(FotoSiswaService::class)->exists($siswa->foto)) {
+            $fotoUrl = route('siswa.foto', $siswa->idsiswa);
         }
 
         return ApiResponse::ok([

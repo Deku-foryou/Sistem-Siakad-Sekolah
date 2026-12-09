@@ -2,10 +2,10 @@
 
 namespace App\Livewire;
 
+use App\Services\FotoSiswaService;
 use App\Services\JadwalSiswaService;
 use App\Services\KonteksAkademikService;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
 /**
@@ -33,8 +33,8 @@ class ProfilSiswaComponent extends Component
         }
 
         $fotoUrl = null;
-        if ($siswa && $siswa->foto && Storage::disk('public')->exists($siswa->foto)) {
-            $fotoUrl = Storage::disk('public')->url($siswa->foto);
+        if ($siswa && app(FotoSiswaService::class)->exists($siswa->foto)) {
+            $fotoUrl = route('siswa.foto', $siswa->idsiswa);
         }
 
         return view('livewire.profil-siswa-component', [
