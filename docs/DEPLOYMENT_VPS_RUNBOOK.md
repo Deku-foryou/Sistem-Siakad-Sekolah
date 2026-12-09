@@ -25,7 +25,7 @@ awal.
 2. Pastikan working tree yang akan dirilis sudah melalui review.
 3. Cek VPS: OS, PHP 8.3-FPM, ekstensi PHP, MySQL 8, Composer, Nginx, RAM, swap, disk.
 4. Cek service MySQL, Nginx, dan PHP-FPM tanpa menampilkan data sensitif.
-5. Backup database dan storage sebelum perubahan apa pun.
+5. Backup database dan storage sebelum perubahan apa pun. Prosedur aman tanpa credential di command line ada di `docs/DATABASE_BOOTSTRAP_AND_BACKUP.md`.
 
 ## 3. Release baru
 
