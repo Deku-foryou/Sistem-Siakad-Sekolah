@@ -16,47 +16,99 @@ use Illuminate\Support\Facades\DB;
  *
  * Penolakan memakai SIGNAL SQLSTATE '45000' — MySQL Math Error / user exception.
  * Semua pesan SIGNAL tidak mengandung data sensitif.
+ *
+ * Idempotent: trigger yang sudah ada dan definisinya sesuai akan dilewati;
+ * trigger yang sudah ada tetapi berbeda tidak pernah ditimpa.
  */
 return new class extends Migration
 {
+    /** @var array<string, array<string, string>> */
+    private const TRIGGERS = [
+        'walimurid_history' => ['bu' => 'UPDATE', 'bd' => 'DELETE'],
+        'waliakun_history' => ['bu' => 'UPDATE', 'bd' => 'DELETE'],
+    ];
+
     public function up(): void
     {
-        $this->createHistoryTriggers('walimurid_history');
-        $this->createHistoryTriggers('waliakun_history');
+        foreach (self::TRIGGERS as $table => $events) {
+            foreach ($events as $suffix => $event) {
+                $this->pastikanTrigger($table, $suffix, $event);
+            }
+        }
     }
 
     public function down(): void
     {
-        $triggers = [
-            'walimurid_history_bu',
-            'walimurid_history_bd',
-            'waliakun_history_bu',
-            'waliakun_history_bd',
-        ];
-
-        foreach ($triggers as $trigger) {
-            DB::unprepared("DROP TRIGGER IF EXISTS `{$trigger}`");
+        foreach (self::TRIGGERS as $table => $events) {
+            foreach ($events as $suffix => $event) {
+                $this->hapusTriggerJikaMilik($table, $suffix, $event);
+            }
         }
     }
 
-    private function createHistoryTriggers(string $table): void
+    private function pastikanTrigger(string $table, string $suffix, string $event): void
     {
-        $short = str_replace('_history', '', $table); // walimurid / waliakun
-        $updateTrigger = "{$short}_history_bu";
-        $deleteTrigger = "{$short}_history_bd";
+        $nama = $table.'_'.$suffix;
+        $trigger = $this->ambilTrigger($nama);
+
+        if ($trigger !== null) {
+            if ($this->triggerSesuai($trigger, $table, $event)) {
+                return;
+            }
+
+            throw new \RuntimeException(
+                "Trigger {$nama} sudah ada dengan definisi berbeda; tidak ditimpa."
+            );
+        }
 
         DB::unprepared(
-            "CREATE TRIGGER `{$updateTrigger}` BEFORE UPDATE ON `{$table}` FOR EACH ROW
+            "CREATE TRIGGER `{$nama}` BEFORE {$event} ON `{$table}` FOR EACH ROW
              BEGIN
-               SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{$table} bersifat append-only: UPDATE ditolak.';
+               SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{$table} bersifat append-only: {$event} ditolak.';
              END"
         );
+    }
 
-        DB::unprepared(
-            "CREATE TRIGGER `{$deleteTrigger}` BEFORE DELETE ON `{$table}` FOR EACH ROW
-             BEGIN
-               SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{$table} bersifat append-only: DELETE ditolak.';
-             END"
-        );
+    private function hapusTriggerJikaMilik(string $table, string $suffix, string $event): void
+    {
+        $nama = $table.'_'.$suffix;
+        $trigger = $this->ambilTrigger($nama);
+
+        if ($trigger === null || ! $this->triggerSesuai($trigger, $table, $event)) {
+            return;
+        }
+
+        DB::unprepared("DROP TRIGGER IF EXISTS `{$nama}`");
+    }
+
+    private function ambilTrigger(string $nama): ?object
+    {
+        return DB::table('information_schema.triggers')
+            ->where('trigger_schema', DB::getDatabaseName())
+            ->where('trigger_name', $nama)
+            ->first();
+    }
+
+    private function triggerSesuai(object $trigger, string $table, string $event): bool
+    {
+        $statement = $this->metadata($trigger, 'ACTION_STATEMENT');
+
+        return strtoupper($this->metadata($trigger, 'ACTION_TIMING')) === 'BEFORE'
+            && strtoupper($this->metadata($trigger, 'EVENT_MANIPULATION')) === strtoupper($event)
+            && $this->metadata($trigger, 'EVENT_OBJECT_TABLE') === $table
+            && str_contains(strtoupper($statement), 'SIGNAL SQLSTATE')
+            && str_contains($statement, '45000')
+            && str_contains($statement, 'append-only');
+    }
+
+    private function metadata(object $trigger, string $key): string
+    {
+        foreach ((array) $trigger as $nama => $nilai) {
+            if (strcasecmp((string) $nama, $key) === 0) {
+                return (string) $nilai;
+            }
+        }
+
+        return '';
     }
 };
