@@ -1,0 +1,33 @@
+; Contoh pool PHP-FPM untuk VPS 1 vCPU / 2 GB RAM + 2 GB swap.
+; BELUM DIAKTIFKAN. Ukuran harus disesuaikan setelah monitoring.
+
+[siakad]
+user = www-data
+group = www-data
+listen = /run/php/php8.3-fpm.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+pm = dynamic
+pm.max_children = 8
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+pm.max_requests = 500
+
+request_terminate_timeout = 120s
+
+php_admin_value[memory_limit] = 256M
+php_admin_value[upload_max_filesize] = 12M
+php_admin_value[post_max_size] = 16M
+php_admin_value[max_execution_time] = 120
+php_admin_value[expose_php] = Off
+php_admin_flag[log_errors] = On
+php_admin_flag[display_errors] = Off
+
+php_admin_value[opcache.enable] = 1
+php_admin_value[opcache.memory_consumption] = 128
+php_admin_value[opcache.max_accelerated_files] = 10000
+php_admin_value[opcache.validate_timestamps] = 1
+php_admin_value[opcache.revalidate_freq] = 0
