@@ -258,7 +258,7 @@ class WaliApiTest extends TestCase
 
     private function buatUser(string $nama, string $level): User
     {
-        $suffix = random_int(1000, 9999).now()->format('His');
+        $suffix = bin2hex(random_bytes(5));
 
         return User::create([
             'name' => $nama.' '.$suffix,

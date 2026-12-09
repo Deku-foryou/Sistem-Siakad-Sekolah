@@ -11,6 +11,7 @@ use App\Services\Docs\DocsFileService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Concerns\UsesIsolatedTestDatabase;
 use Tests\TestCase;
 
 /**
@@ -22,6 +23,8 @@ use Tests\TestCase;
  */
 abstract class DocsTestCase extends TestCase
 {
+    use UsesIsolatedTestDatabase;
+
     protected Docscat $kategori;
 
     protected int $urut = 1;
@@ -33,6 +36,7 @@ abstract class DocsTestCase extends TestCase
         $this->gunakanDatabaseUjiTerisolasi();
 
         Storage::fake(DocsFileService::DISK);
+        Storage::fake('private');
         DB::beginTransaction();
 
         $this->kategori = Docscat::create([
@@ -46,27 +50,6 @@ abstract class DocsTestCase extends TestCase
         DB::rollBack();
 
         parent::tearDown();
-    }
-
-    /**
-     * Arahkan koneksi ke database test khusus. Tidak pernah fallback ke DB aktif.
-     */
-    private function gunakanDatabaseUjiTerisolasi(): void
-    {
-        $databaseAktif = config('database.connections.mysql.database');
-        $databaseUji = config('database.connections.testing.database');
-
-        if (! is_string($databaseUji) || trim($databaseUji) === '') {
-            $this->fail('DB_TEST_DATABASE belum dikonfigurasi; test dokumentasi dihentikan agar tidak menyentuh database aktif.');
-        }
-
-        if ($databaseUji === $databaseAktif) {
-            $this->fail('DB_TEST_DATABASE sama dengan database aktif; gunakan database test terpisah.');
-        }
-
-        config(['database.default' => 'testing']);
-        DB::purge('testing');
-        DB::setDefaultConnection('testing');
     }
 
     protected function buatUser(string $level): User

@@ -1,8 +1,10 @@
-# Menjalankan Test Dokumentasi dengan Aman
+# Menjalankan Test dengan Aman
 
-Test dokumentasi **wajib** memakai database test terpisah. `DocsTestCase`
-menolak berjalan bila `DB_TEST_DATABASE` kosong atau sama dengan database aktif.
-Storage file selalu di-fake dan setiap test dibungkus transaksi yang di-rollback.
+Seluruh PHPUnit suite memakai database test terpisah. `phpunit.xml` menetapkan
+`DB_CONNECTION=testing` dan `DB_TEST_DATABASE=siakad_docs_test`; koneksi
+`testing` tidak memiliki fallback ke database aplikasi. `DocsTestCase` juga
+menolak berjalan bila database test kosong atau sama dengan database aktif.
+Storage file di-fake dan setiap test dibungkus transaksi yang di-rollback.
 
 ## Persiapan sekali per environment
 
@@ -16,8 +18,8 @@ $env:DB_TEST_DATABASE='siakad_docs_test'
 php artisan migrate --database=testing --force
 ```
 
-`phpunit.xml` sudah menetapkan `DB_TEST_DATABASE=siakad_docs_test` untuk test.
-Ubah nilai itu hanya bila environment memakai nama database test yang berbeda.
+`phpunit.xml` sudah menetapkan koneksi dan nama database test untuk seluruh
+suite. Ubah nilai itu hanya bila environment memakai database test berbeda.
 
 ## Menjalankan test
 
@@ -35,4 +37,4 @@ php artisan test
 
 - `DB_TEST_DATABASE` tidak memiliki fallback ke database aplikasi.
 - Jangan memakai `migrate:fresh`, `migrate:reset`, `db:wipe`, atau seeder.
-- File PDF dan disk `dokumentasi` memakai `Storage::fake`, bukan storage nyata.
+- File PDF, foto siswa, dan disk terkait memakai `Storage::fake`, bukan storage nyata.

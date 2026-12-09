@@ -22,7 +22,8 @@
         <env name="APP_URL" value="http://localhost"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_DRIVER" value="array"/>
-        <!-- Dokumentasi: test wajib memakai database terpisah, bukan DB aktif. -->
+        <!-- Seluruh PHPUnit suite memakai koneksi test terpisah, bukan DB aktif. -->
+        <env name="DB_CONNECTION" value="testing"/>
         <env name="DB_TEST_DATABASE" value="siakad_docs_test"/>
         <!-- <env name="DB_CONNECTION" value="sqlite"/> -->
         <!-- <env name="DB_DATABASE" value=":memory:"/> -->
