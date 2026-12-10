@@ -196,10 +196,10 @@
 
 
                         <div class="form-group row mb-3">
-                            <label for="username" class="col-12 col-lg-3 fw-bold text-lg-end">Username <span
+                            <label for="add-username" class="col-12 col-lg-3 fw-bold text-lg-end">Username <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="username" class="form-control" wire:model="username" @if($level !== 'superadmin') readonly @endif>
+                                <input type="text" id="add-username" class="form-control" wire:model="username">
                                 @error('username')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -207,10 +207,10 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="name" class="col-12 col-lg-3 fw-bold text-lg-end">Name <span
+                            <label for="add-name" class="col-12 col-lg-3 fw-bold text-lg-end">Name <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="name" class="form-control" wire:model="name">
+                                <input type="text" id="add-name" class="form-control" wire:model="name">
                                 @error('name')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -218,9 +218,9 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="email" class="col-12 col-lg-3 fw-bold text-lg-end">Email</label>
+                            <label for="add-email" class="col-12 col-lg-3 fw-bold text-lg-end">Email</label>
                             <div class="col-9">
-                                <input type="text" id="email" class="form-control" wire:model="email">
+                                <input type="text" id="add-email" class="form-control" wire:model="email">
                                 @error('email')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -228,11 +228,11 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="level"
+                            <label for="add-level"
                                 class="col-12 col-lg-3 fw-bold text-lg-end mb-2 mb-lg-0 label">level</label>
                             <div class="col-12 col-lg-9">
 
-                                <select name="level" class="form-select" wire:model="level">
+                                <select name="level" id="add-level" class="form-select" wire:model="level">
                                     <option value="" selected>Pilih Akses Level Menu</option>
                                     <option value="superadmin">Superadmin</option>
                                     <option value="admin">Admin</option>
@@ -246,10 +246,10 @@
 
 
                         <div class="form-group row mb-3">
-                            <label for="password" class="col-12 col-lg-3 fw-bold text-lg-end">Password <span
+                            <label for="add-password" class="col-12 col-lg-3 fw-bold text-lg-end">Password <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="password" class="form-control" wire:model="password">
+                                <input type="text" id="add-password" class="form-control" wire:model="password">
                                 @error('password')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -318,10 +318,10 @@
 
 
                         <div class="form-group row mb-3">
-                            <label for="username" class="col-12 col-lg-3 fw-bold text-lg-end">Username <span
+                            <label for="edit-username" class="col-12 col-lg-3 fw-bold text-lg-end">Username <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="username" class="form-control" wire:model="username" @if($level !== 'superadmin') readonly @endif>
+                                <input type="text" id="edit-username" class="form-control" wire:model="username" @if($level !== 'superadmin') readonly @endif>
                                 @error('username')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -329,10 +329,10 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="name" class="col-12 col-lg-3 fw-bold text-lg-end">Name <span
+                            <label for="edit-name" class="col-12 col-lg-3 fw-bold text-lg-end">Name <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="name" class="form-control" wire:model="name">
+                                <input type="text" id="edit-name" class="form-control" wire:model="name">
                                 @error('name')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -340,9 +340,9 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="email" class="col-12 col-lg-3 fw-bold text-lg-end">Email</label>
+                            <label for="edit-email" class="col-12 col-lg-3 fw-bold text-lg-end">Email</label>
                             <div class="col-9">
-                                <input type="text" id="email" class="form-control" wire:model="email">
+                                <input type="text" id="edit-email" class="form-control" wire:model="email">
                                 @error('email')
                                     <span class="text-danger" style="font-size: 11.5px;">{{ $message }}</span>
                                 @enderror
@@ -350,11 +350,11 @@
                         </div>
 
                         <div class="form-group row mb-3">
-                            <label for="level"
+                            <label for="edit-level"
                                 class="col-12 col-lg-3 fw-bold text-lg-end mb-2 mb-lg-0 label">level</label>
                             <div class="col-12 col-lg-9">
 
-                                <select name="level" class="form-select" wire:model="level">
+                                <select name="level" id="edit-level" class="form-select" wire:model="level">
                                     <option value="" selected>Pilih Akses Level Menu</option>
                                     <option value="superadmin">Superadmin</option>
                                     <option value="admin">Admin</option>
@@ -369,10 +369,10 @@
 
 
                         <div class="form-group row mb-3">
-                            <label for="password" class="col-12 col-lg-3 fw-bold text-lg-end">Password <span
+                            <label for="edit-password" class="col-12 col-lg-3 fw-bold text-lg-end">Password <span
                                     class="text-danger">*</span></label>
                             <div class="col-9">
-                                <input type="text" id="password" class="form-control" wire:model="password">
+                                <input type="text" id="edit-password" class="form-control" wire:model="password">
                                 <div class="text-secondary mt-2" style="font-size: 10px"><i
                                         class="fa-solid fa-circle-exclamation me-1" style="font-size: 9px"></i> Jika
                                     Menggubah Data, Wajib
@@ -419,7 +419,7 @@
     window.addEventListener('show-add-users-modal', event => {
         $('#addUsersModal').modal('show');
         $('#addUsersModal').on('shown.bs.modal', function () {
-            $("#name").focus();
+            $("#add-name").focus();
         });
     });
 
