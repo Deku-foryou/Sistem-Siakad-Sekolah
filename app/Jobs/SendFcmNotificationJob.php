@@ -32,11 +32,12 @@ class SendFcmNotificationJob implements ShouldQueue
 
     public int $tries = 3;
 
+    /** Harus lebih kecil dari queue retry_after (default 90 detik). */
+    public int $timeout = 60;
+
     private const CLAIM_TTL_SECONDS = 60;
 
-    public function __construct(private readonly int $notificationId)
-    {
-    }
+    public function __construct(private readonly int $notificationId) {}
 
     public function backoff(): array
     {
