@@ -1,0 +1,156 @@
+name: Deploy Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: siakad_docs_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      DB_TEST_DATABASE: siakad_docs_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, curl, gd, zip, intl, bcmath, fileinfo, openssl, tokenizer, dom, pdo_mysql, mysqli
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare isolated test database
+        run: php artisan migrate --database=testing --force
+
+      - name: Run backend tests
+        run: php artisan test
+
+      - name: Install production dependencies for artifact
+        run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+
+      - name: Create deployment artifact
+        run: |
+          ARTIFACT_DIR="${RUNNER_TEMP}/siakad-artifact"
+          rm -rf "$ARTIFACT_DIR"
+          mkdir -p "$ARTIFACT_DIR"
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='/storage/' \
+            --exclude='/node_modules/' \
+            --exclude='/tests/' \
+            --exclude='/phpunit.xml' \
+            --exclude='/docs/' \
+            --exclude='/tools/' \
+            --exclude='/templatedb.sql' \
+            --exclude='/public/storage' \
+            --exclude='/bootstrap/cache/*.php' \
+            --exclude='/.phpunit.result.cache' \
+            ./ "$ARTIFACT_DIR/"
+          tar -czf "${RUNNER_TEMP}/siakad-${GITHUB_SHA}.tar.gz" -C "$ARTIFACT_DIR" .
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: siakad-release
+          path: ${{ runner.temp }}/siakad-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Deploy to production
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://siakad.axademy.web.id
+    steps:
+      - name: Checkout deployment script
+        uses: actions/checkout@v4
+
+      - name: Download deployment artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: siakad-release
+          path: dist
+
+      - name: Configure SSH
+        env:
+          PRODUCTION_SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_PRIVATE_KEY" > "$HOME/.ssh/id_deploy"
+          chmod 600 "$HOME/.ssh/id_deploy"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+      - name: Upload and activate release
+        env:
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+          PRODUCTION_SSH_PORT: ${{ secrets.PRODUCTION_SSH_PORT }}
+          PRODUCTION_DEPLOY_PATH: ${{ secrets.PRODUCTION_DEPLOY_PATH }}
+        run: |
+          [[ "$PRODUCTION_SSH_PORT" =~ ^[0-9]+$ ]] || { echo "PRODUCTION_SSH_PORT tidak valid"; exit 1; }
+          [[ "$PRODUCTION_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "PRODUCTION_HOST tidak valid"; exit 1; }
+          [[ "$PRODUCTION_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "PRODUCTION_USER tidak valid"; exit 1; }
+          [[ "$PRODUCTION_DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "PRODUCTION_DEPLOY_PATH tidak valid"; exit 1; }
+
+          ARTIFACT="$(find dist -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          test -n "$ARTIFACT"
+          RELEASE_ID="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          REMOTE_TMP="/tmp/siakad-${GITHUB_RUN_ID}"
+          SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i "$HOME/.ssh/id_deploy" -p "$PRODUCTION_SSH_PORT")
+
+          ssh "${SSH_OPTS[@]}" "$PRODUCTION_USER@$PRODUCTION_HOST" "mkdir -p '$REMOTE_TMP'"
+          scp -P "$PRODUCTION_SSH_PORT" -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -i "$HOME/.ssh/id_deploy" \
+            "$ARTIFACT" scripts/deploy-production.sh \
+            "$PRODUCTION_USER@$PRODUCTION_HOST:$REMOTE_TMP/"
+          ssh "${SSH_OPTS[@]}" "$PRODUCTION_USER@$PRODUCTION_HOST" \
+            "bash '$REMOTE_TMP/deploy-production.sh' --artifact '$REMOTE_TMP/$(basename "$ARTIFACT")' --release-id '$RELEASE_ID' --root '$PRODUCTION_DEPLOY_PATH' --health-url 'https://siakad.axademy.web.id/'"
