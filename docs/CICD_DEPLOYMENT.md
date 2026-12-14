@@ -13,8 +13,12 @@ Trigger:
 Job `test`:
 1. Checkout.
 2. Setup PHP 8.3 + ekstensi.
-3. Composer cache dan `composer install`.
-4. Menyiapkan database MySQL test terisolasi `siakad_docs_test`.
+3. Menyiapkan dua database MySQL CI sebelum Composer: `siakad_ci_bootstrap`
+   (dipakai bootstrap Artisan/`package:discover`, karena `routes/web.php`
+   mengakses database) dan `siakad_docs_test` (database test terisolasi).
+   Keduanya sengaja berbeda karena trait isolasi test menolak `DB_DATABASE`
+   sama dengan `DB_TEST_DATABASE`.
+4. Composer cache dan `composer install`.
 5. `php artisan migrate --database=testing --force` pada database test CI.
 6. `php artisan test`.
 7. `composer install --no-dev --optimize-autoloader`.
