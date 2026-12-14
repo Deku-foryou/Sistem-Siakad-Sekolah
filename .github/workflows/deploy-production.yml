@@ -31,11 +31,12 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     env:
-      DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       # Database bootstrap untuk artisan/package:discover. Harus berbeda dari
       # DB_TEST_DATABASE karena trait isolasi test menolak keduanya sama.
+      # DB_CONNECTION sengaja tidak di-set di sini: phpunit.xml harus bisa
+      # mengarahkan test ke koneksi "testing", bukan koneksi bootstrap.
       DB_DATABASE: siakad_ci_bootstrap
       DB_USERNAME: root
       DB_PASSWORD: root
@@ -74,6 +75,9 @@ jobs:
 
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare testing environment file
+        run: touch .env.testing
 
       - name: Prepare isolated test database
         run: php artisan migrate --database=testing --force
