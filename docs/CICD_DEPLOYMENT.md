@@ -13,17 +13,19 @@ Trigger:
 Job `test`:
 1. Checkout.
 2. Setup PHP 8.3 + ekstensi.
-3. Menyiapkan dua database MySQL CI sebelum Composer: `siakad_ci_bootstrap`
+3. Membuat `APP_KEY` ephemeral untuk CI (bukan key production) dan
+   mengekspornya melalui `$GITHUB_ENV`.
+4. Menyiapkan dua database MySQL CI sebelum Composer: `siakad_ci_bootstrap`
    (dipakai bootstrap Artisan/`package:discover`, karena `routes/web.php`
    mengakses database) dan `siakad_docs_test` (database test terisolasi).
    Keduanya sengaja berbeda karena trait isolasi test menolak `DB_DATABASE`
    sama dengan `DB_TEST_DATABASE`.
-4. Composer cache dan `composer install`.
-5. `php artisan migrate --database=testing --force` pada database test CI.
-6. `php artisan test`.
-7. `composer install --no-dev --optimize-autoloader`.
-8. Membuat artifact tar berisi source + vendor production.
-9. Upload artifact.
+5. Composer cache dan `composer install`.
+6. `php artisan migrate --database=testing --force` pada database test CI.
+7. `php artisan test`.
+8. `composer install --no-dev --optimize-autoloader`.
+9. Membuat artifact tar berisi source + vendor production.
+10. Upload artifact.
 
 Job `deploy`:
 1. Memerlukan approval environment `production` bila protection rule diaktifkan.

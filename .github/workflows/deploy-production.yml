@@ -52,6 +52,9 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - name: Generate ephemeral application key
+        run: echo "APP_KEY=base64:$(php -r 'echo base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
+
       - name: Cache Composer
         uses: actions/cache@v4
         with:
